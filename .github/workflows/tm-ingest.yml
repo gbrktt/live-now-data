@@ -2,9 +2,12 @@ name: Ticketmaster Ingestion
 
 on:
   schedule:
-    - cron: '0 */6 * * *'
+    # 2×/día (17 min estables, fuera del estampido del :00). Cada pasada corre los
+    # 4 pasos: T1 freshness (city), T3 cobertura país (TM) y los dos feeds
+    # municipales — cada uno ejecuta su retireStale, por lo que los eventos
+    # terminados (p.ej. "Ruslana") se desactivan en la misma pasada.
+    - cron: '17 */12 * * *'
   workflow_dispatch:
-    name: Manual trigger for TM ingestion
   repository_dispatch:
     types: [tm-ingest]
 
@@ -13,6 +16,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
+    # parseConfig (src/config.ts) exige estas variables: sin el bloque env el
+    # runner arrancaba el entrypoint del worker (node src/index.ts) y salía sin
+    # ingerir nada (no-op silencioso). Ahora se corre el CLI one-shot
+    # (src/run-local.ts) con las credenciales mapeadas desde los secrets.
+    # NO se fija SCOPE_MODE: en run-local.ts config.scopeMode sobrescribiría el
+    # modo por tier y forzaba T3 a city (defensa: TIERS define city/country).
+    env:
+      TICKETMASTER_API_KEY: ${{ secrets.TICKETMASTER_API_KEY }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      INGEST_ADMIN_TOKEN: ${{ secrets.INGEST_ADMIN_TOKEN }}
+      CITIES: madrid|40.4168,-3.7038|50;barcelona|41.3874,2.1686|50;valencia|39.4699,-0.3763|40;sevilla|37.3891,-5.9845|40;bilbao|43.2630,-2.9350|35
+      LOOKAHEAD_DAYS: 63
+      DAILY_QUOTA: 4000
+      ENV: development
+
     permissions:
       contents: read
       id-token: write
@@ -20,32 +39,34 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-      
+
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
-      
+
       - name: Install dependencies
         run: npm ci
-      
-      - name: Execute Ingest Orchestrator
-        env:
-          TICKETMASTER_API_KEY: ${{ secrets.TICKETMASTER_API_KEY }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          INGEST_ADMIN_TOKEN: ${{ secrets.INGEST_ADMIN_TOKEN }}
-          CITIES: madrid|40.4168,-3.7038|50;barcelona|41.3874,2.1686|50;valencia|39.4699,-0.3763|40;sevilla|37.3891,-5.9845|40;bilbao|43.2630,-2.9350|35
-          LOOKAHEAD_DAYS: 7
-          DAILY_QUOTA: 4000
-          SCOPE_MODE: city
-          ENV: development
-        run: |
-          cd /workspace/live-now-data
-          node src/index.ts --scope-mode city --lookahead-days 7
-      
+
+      # CLI: `npm run run` = node src/run-local.ts. El modo por tier sale de
+      # TIERS (T1 city 48h · T3 country 63d) porque no se pasa --scope-mode y
+      # no hay SCOPE_MODE en env.
+      - name: T1 — ticketmaster, radio corto (city)
+        run: npm run run -- --tier T1
+
+      - name: T3 — ticketmaster, cobertura país (country)
+        run: npm run run -- --tier T3
+
+      # Feeds municipales: un único scope por ventana completa (no se particionan
+      # por tier). Su retireStale al final es lo que retira los eventos terminados
+      # de bcn_open/madrid_open — sin estos pasos la CI nunca los desactivaría.
+      - name: T3 — bcn_open (agenda municipal)
+        run: npm run run -- --tier T3 --source bcn_open
+
+      - name: T3 — madrid_open (agenda municipal)
+        run: npm run run -- --tier T3 --source madrid_open
+
       - name: Verify Ingestion Results
         run: |
           echo "Verifying ingestion results..."
-
