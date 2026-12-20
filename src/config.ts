@@ -60,6 +60,11 @@ export interface DataConfig {
   madridOpenUrl?: string;
   /** Deja la fuente municipal de Madrid apagada sin tocar el código. */
   madridOpenEnabled?: boolean;
+  /**
+   * app_id de Bandsintown (público, del portal de desarrolladores).
+   * Opcional: sin ella la fuente devuelve lotes vacíos y no rompe la corrida.
+   */
+  bandsintownAppId?: string;
   /** Apaga el emisor de recordatorios push sin desplegar. */
   pushEnabled?: boolean;
   /** Anticipación del recordatorio push, en horas (default 6). */
@@ -108,6 +113,7 @@ export function parseConfig(
     bcnOpenEnabled: env['BCN_OPEN_ENABLED'] !== 'false',
     madridOpenUrl: env['MADRID_OPEN_URL'],
     madridOpenEnabled: env['MADRID_OPEN_ENABLED'] !== 'false',
+    bandsintownAppId: env['BANDSINTOWN_API_KEY']?.trim() || undefined,
     pushEnabled: env['PUSH_ENABLED'] !== 'false',
     pushWithinHours: Number.isFinite(Number(env['PUSH_WITHIN_HOURS']))
       ? Number(env['PUSH_WITHIN_HOURS'])

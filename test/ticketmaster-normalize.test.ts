@@ -128,7 +128,9 @@ describe('TicketmasterNormalizer', () => {
     delete raw.dates.start.localDate;
     delete raw.dates.start.localTime;
     assert.equal(normalize(raw), null);
-it('sintetiza fecha a partir de localDate/localTime + timezone', () => {
+  });
+
+  it('sintetiza fecha a partir de localDate/localTime + timezone', () => {
     const raw = baseEvent();
     delete raw.dates.start.dateTime;
     delete raw.dates.end;
@@ -207,4 +209,3 @@ describe('ticketmasterNormalizerUtil', () => {
     assert.equal(ticketmasterNormalizerUtil.parseOffsetMinutes('GMT'), 0);
   });
 });
-  });

@@ -27,6 +27,32 @@ export const AUTO_MERGE_CONFIDENCE = 1;
 /** Confianza de la cola de revisión: mismo geo, nombre de venue distinto. */
 export const REVIEW_CONFIDENCE = 0.8;
 
+/**
+ * Puntuación base de fiabilidad por fuente (0-100). Cuanto mayor, más
+ * prioridad tiene en el desempate del dedupe cuando dos eventos de fuentes
+ * distintas comparten la misma huella (título base + hora + celda geo).
+ *
+ * Valores iniciales (hipótesis a validar con datos reales):
+ *   · ticketmaster: 90 — fuente oficial de venta, datos estructurados.
+ *   · bandsintown:  85 — agenda comunitaria: salas y clubes sin taquilla,
+ *                       con hora exacta y buena cobertura en España.
+ *   · bcn_open:     70 — agenda municipal, cobertura «ahora» pero sin hora.
+ *   · madrid_open:  75 — agenda municipal, con hora y gratuito explícito.
+ *   · demo:         50 — dataset QA, nunca gana frente a fuente real.
+ */
+export const SOURCE_RELIABILITY: Record<SourceCode, number> = {
+  ticketmaster: 90,
+  bandsintown: 85,
+  bcn_open: 70,
+  madrid_open: 75,
+  demo: 50,
+};
+
+/** Devuelve la puntuación de fiabilidad de una fuente (default 50). */
+export function sourceReliabilityFor(source: SourceCode): number {
+  return SOURCE_RELIABILITY[source] ?? 50;
+}
+
 /** Sufijos comerciales que la fuente añade a unlisting (≠ un concierto nuevo). */
 const COMMERCIAL_TOKENS =
   /\b(vip\s+packages?|packages?|paquete|paquetes|entradas|pass(es)?|promo)\b/g;
@@ -90,6 +116,11 @@ export interface DedupeCandidate {
   /** Nombre de venue normalizado: decide el nivel de confianza. */
   venueNameKey: string;
   isActive: boolean;
+  /**
+   * Puntuación de fiabilidad de la fuente (0-100). Se usa como desempate
+   * en `pickCanonical` cuando todo lo demás es igual.
+   */
+  sourceReliabilityScore?: number | null;
 }
 
 export interface DedupeDecision {
@@ -114,7 +145,8 @@ export interface DedupePlan {
  * dependa del orden de llegada de los lotes:
  *   1) un evento visible gana a uno ya fusionado (no se propaga la invisibilidad);
  *   2) el título sin sufijo comercial gana al que lo lleva;
- *   3) a igualdad, el `source_event_id` menor (criterio arbitrario pero estable).
+ *   3) la fuente con mayor `sourceReliabilityScore` gana;
+ *   4) a igualdad, el `source_event_id` menor (criterio arbitrario pero estable).
  */
 export function pickCanonical(members: DedupeCandidate[]): DedupeCandidate {
   return [...members].sort((a, b) => {
@@ -124,6 +156,9 @@ export function pickCanonical(members: DedupeCandidate[]): DedupeCandidate {
     const aClean = hasCommercialSuffix(a.title) ? 1 : 0;
     const bClean = hasCommercialSuffix(b.title) ? 1 : 0;
     if (aClean !== bClean) return aClean - bClean;
+    const aRel = sourceReliabilityFor(a.source);
+    const bRel = sourceReliabilityFor(b.source);
+    if (aRel !== bRel) return bRel - aRel; // mayor confiabilidad primero
     if (a.sourceEventId !== b.sourceEventId) {
       return a.sourceEventId < b.sourceEventId ? -1 : 1;
     }

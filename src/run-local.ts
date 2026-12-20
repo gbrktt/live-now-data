@@ -23,8 +23,10 @@ import { dirname, join } from 'node:path';
 import { BcnOpenAdapter } from './adapters/bcn-open.ts';
 import { MadridOpenAdapter } from './adapters/madrid-open.ts';
 import { TicketmasterAdapter } from './adapters/ticketmaster.ts';
+import { BandsintownAdapter } from './adapters/bandsintown.ts';
 import { fromToForTier, parseConfig, scopeModeForTier, TIERS, type Tier } from './config.ts';
 import { TicketmasterNormalizer } from './normalize/ticketmaster.ts';
+import { BandsintownNormalizer } from './normalize/bandsintown.ts';
 import { BcnOpenNormalizer } from './normalize/bcn-open.ts';
 import { MadridOpenNormalizer } from './normalize/madrid-open.ts';
 import { runIngest } from './orchestrator.ts';
@@ -65,6 +67,7 @@ function parseSource(value: string | undefined): SourceCode {
   const v = (value ?? '').trim().toLowerCase();
   if (v === 'bcn_open' || v === 'bcn' || v === 'bcnopen') return 'bcn_open';
   if (v === 'madrid_open' || v === 'madrid' || v === 'madridopen') return 'madrid_open';
+  if (v === 'bandsintown' || v === 'bi' || v === 'bintown') return 'bandsintown';
   return 'ticketmaster';
 }
 
@@ -144,6 +147,9 @@ async function main(): Promise<void> {
   } else if (flags.source === 'madrid_open') {
     adapter = new MadridOpenAdapter({ url: config.madridOpenUrl });
     normalizer = new MadridOpenNormalizer();
+  } else if (flags.source === 'bandsintown') {
+    adapter = new BandsintownAdapter({ apiKey: config.bandsintownAppId });
+    normalizer = new BandsintownNormalizer();
   } else {
     adapter = new TicketmasterAdapter({ apiKey: config.ticketmasterApiKey });
     normalizer = new TicketmasterNormalizer();

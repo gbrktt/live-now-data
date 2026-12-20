@@ -10,8 +10,10 @@ import {
   normalizeText,
   pickCanonical,
   planDedupe,
+  sourceReliabilityFor,
   type DedupeCandidate,
 } from '../src/ingest/dedupe.ts';
+import type { SourceCode } from '../src/types.ts';
 
 // Coordenadas reales medidas en la BD el 2026-09-30.
 const PALAU = { lat: 41.36337, lng: 2.15259 };
@@ -300,6 +302,92 @@ describe('pickCanonical', () => {
   });
 
   it('la celda geo agrupa salas a menos de ~1 km', () => {
+    assert.equal(geoCell(41.39701, 2.19147), geoCell(41.39772, 2.19111));
+    assert.notEqual(geoCell(41.397, 2.191), geoCell(41.363, 2.152));
+  });
+});
+
+describe('sourceReliabilityFor', () => {
+  it('devuelve la puntuación configurada por fuente', () => {
+    assert.equal(sourceReliabilityFor('ticketmaster'), 90);
+    assert.equal(sourceReliabilityFor('madrid_open'), 75);
+    assert.equal(sourceReliabilityFor('bcn_open'), 70);
+    assert.equal(sourceReliabilityFor('demo'), 50);
+  });
+
+  it('devuelve 50 por default para fuentes desconocidas', () => {
+    assert.equal(sourceReliabilityFor('songkick' as SourceCode), 50);
+  });
+});
+
+describe('pickCanonical con sourceReliabilityScore', () => {
+  it('gana la fuente con mayor puntuación de fiabilidad', () => {
+    const a = candidate({
+      sourceEventId: 'bt-1',
+      title: 'Concierto',
+      startsAt: '2026-10-01T19:00:00.000Z',
+      venueName: 'Sala X',
+      geo: PALAU,
+      source: 'bcn_open',
+    });
+    const b = candidate({
+      sourceEventId: 'tm-1',
+      title: 'Concierto',
+      startsAt: '2026-10-01T19:00:00.000Z',
+      venueName: 'Sala X',
+      geo: PALAU,
+      source: 'ticketmaster',
+    });
+    // ticketmaster (90) > bcn_open (70) → gana ticketmaster
+    assert.equal(pickCanonical([a, b]).sourceEventId, 'tm-1');
+  });
+
+  it('el orden de llegada no afecta al ganador por fiabilidad', () => {
+    const a = candidate({
+      sourceEventId: 'bt-1',
+      title: 'Concierto',
+      startsAt: '2026-10-01T19:00:00.000Z',
+      venueName: 'Sala X',
+      geo: PALAU,
+      source: 'bcn_open',
+    });
+    const b = candidate({
+      sourceEventId: 'tm-1',
+      title: 'Concierto',
+      startsAt: '2026-10-01T19:00:00.000Z',
+      venueName: 'Sala X',
+      geo: PALAU,
+      source: 'ticketmaster',
+    });
+    const first = pickCanonical([a, b]).sourceEventId;
+    const second = pickCanonical([b, a]).sourceEventId;
+    assert.equal(first, 'tm-1');
+    assert.equal(second, 'tm-1');
+  });
+
+  it('a igualdad de fiabilidad, desempata por source_event_id menor', () => {
+    const a = candidate({
+      sourceEventId: 'zzz',
+      title: 'Concierto',
+      startsAt: '2026-10-01T19:00:00.000Z',
+      venueName: 'Sala X',
+      geo: PALAU,
+      source: 'ticketmaster',
+    });
+    const b = candidate({
+      sourceEventId: 'aaa',
+      title: 'Concierto',
+      startsAt: '2026-10-01T19:00:00.000Z',
+      venueName: 'Sala X',
+      geo: PALAU,
+      source: 'ticketmaster',
+    });
+    assert.equal(pickCanonical([a, b]).sourceEventId, 'aaa');
+  });
+});
+
+describe('geoCell', () => {
+  it('agrupa salas a menos de ~1 km', () => {
     assert.equal(geoCell(41.39701, 2.19147), geoCell(41.39772, 2.19111));
     assert.notEqual(geoCell(41.397, 2.191), geoCell(41.363, 2.152));
   });

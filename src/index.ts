@@ -10,6 +10,7 @@ import { Hono } from 'hono';
 import { BcnOpenAdapter } from './adapters/bcn-open.ts';
 import { MadridOpenAdapter } from './adapters/madrid-open.ts';
 import { TicketmasterAdapter } from './adapters/ticketmaster.ts';
+import { BandsintownAdapter } from './adapters/bandsintown.ts';
 import {
   fromToForTier,
   parseConfig,
@@ -21,6 +22,7 @@ import {
 import { BcnOpenNormalizer } from './normalize/bcn-open.ts';
 import { MadridOpenNormalizer } from './normalize/madrid-open.ts';
 import { TicketmasterNormalizer } from './normalize/ticketmaster.ts';
+import { BandsintownNormalizer } from './normalize/bandsintown.ts';
 import { runIngest } from './orchestrator.ts';
 import { runReminderPass } from './notifications/sender.ts';
 import { SupabaseWriter } from './persist/supabase.ts';
@@ -47,6 +49,8 @@ export interface Env {
   COUNTRY_CODE?: string;
   /** Fuerza el modo de barrido (`city`/`country`/`hybrid`) en todos los tiers. */
   SCOPE_MODE?: string;
+  /** app_id de Bandsintown (público; sin ella la fuente corre en modo vacío). */
+  BANDSINTOWN_API_KEY?: string;
   /** URL override del CSV de Madrid (por defecto, la de datos.madrid.es). */
   MADRID_OPEN_URL?: string;
   /** `false` apaga la agenda de Madrid sin desplegar. */
@@ -85,11 +89,13 @@ function describeError(error: unknown): string {
 const SOURCE = 'ticketmaster' as const;
 const SOURCE_BCN = 'bcn_open' as const;
 const SOURCE_MADRID = 'madrid_open' as const;
+const SOURCE_BANDSINTOWN = 'bandsintown' as const;
 
 const SOURCE_NAMES: Record<string, string> = {
   ticketmaster: 'Ticketmaster Discovery API',
   bcn_open: 'Agenda Cultural de Barcelona (datos abiertos)',
   madrid_open: 'Agenda cultural de Madrid (datos abiertos)',
+  bandsintown: 'Bandsintown Public API v3',
 };
 
 function createSupabase(env: Env) {
@@ -133,6 +139,9 @@ async function runOnce(
   } else if (source === SOURCE_MADRID) {
     adapter = new MadridOpenAdapter({ url: config.madridOpenUrl });
     normalizer = new MadridOpenNormalizer();
+  } else if (source === SOURCE_BANDSINTOWN) {
+    adapter = new BandsintownAdapter({ apiKey: config.bandsintownAppId });
+    normalizer = new BandsintownNormalizer();
   } else {
     adapter = new TicketmasterAdapter({ apiKey: config.ticketmasterApiKey });
     normalizer = new TicketmasterNormalizer();
@@ -266,7 +275,11 @@ app.post('/run', async (c) => {
       : 'T1';
   const sourceRaw = body.source ?? query['source'];
   const source: SourceCode =
-    sourceRaw === SOURCE_BCN || sourceRaw === SOURCE_MADRID ? sourceRaw : SOURCE;
+    sourceRaw === SOURCE_BCN ||
+    sourceRaw === SOURCE_MADRID ||
+    sourceRaw === SOURCE_BANDSINTOWN
+      ? sourceRaw
+      : SOURCE;
   const dryRunRaw = body.dryRun ?? query['dryRun'];
   const dryRun = dryRunRaw === true || dryRunRaw === 'true' || dryRunRaw === '1';
   const startedAt = new Date();
@@ -351,7 +364,11 @@ function sourcesForTier(
   const municipal: SourceCode[] = [];
   if (bcnEnabled) municipal.push(SOURCE_BCN);
   if (madridEnabled) municipal.push(SOURCE_MADRID);
-  return municipal.length === 0 ? [SOURCE] : [SOURCE, ...municipal];
+  // Bandsintown se incluye siempre en T2 y T3 (por defecto); si no hay key,
+  // el adaptador devuelve vacío y no afecta la corrida.
+  const bandsintown: SourceCode[] = [SOURCE_BANDSINTOWN];
+  const allMunicipal = municipal.concat(bandsintown);
+  return allMunicipal.length === 0 ? [SOURCE] : [SOURCE, ...allMunicipal];
 }
 
 async function executeScheduled(env: Env, cron: string): Promise<void> {

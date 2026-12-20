@@ -99,6 +99,10 @@ export class SupabaseWriter implements IngestWriter {
 
   /** Vuelca eventos e instancias en un POST cada uno. */
   private async flushRows(): Promise<void> {
+    // FIX: Primero volcamos venues pendientes para satisfacer la FK
+    // events.venue_id → venues.id antes de escribir events/instances.
+    await this.flushVenues();
+
     const events = dedupeById(this.eventBatch);
     const instances = dedupeById(this.instanceBatch);
     this.eventBatch = [];
@@ -271,6 +275,13 @@ export class SupabaseWriter implements IngestWriter {
       : event.isActive;
 
     if (!this.dryRun) {
+      // Enriquece el metadata con la puntuación de fiabilidad de la fuente
+      // (se persiste en JSONB, no requiere migración de esquema).
+      const metadataWithReliability =
+        event.sourceReliability != null && event.sourceReliability !== undefined
+          ? { ...event.metadata, source_reliability: event.sourceReliability }
+          : event.metadata;
+
       this.eventBatch.push({
         id: eventId,
         venue_id: venueId,
@@ -286,7 +297,7 @@ export class SupabaseWriter implements IngestWriter {
         source_event_id: event.sourceEventId,
         external_url: event.externalUrl,
         images: event.images.length > 0 ? event.images : null,
-        metadata: event.metadata,
+        metadata: metadataWithReliability,
         is_active: isActive,
         last_verified_at: this.now.toISOString(),
         dedupe_key: dedupeKey,
@@ -477,6 +488,7 @@ export class SupabaseWriter implements IngestWriter {
         dedupeKey: candidate.dedupeKey,
         venueNameKey: candidate.venueNameKey,
         isActive: candidate.isActive,
+        sourceReliabilityScore: candidate.sourceReliabilityScore ?? null,
       });
     }
 

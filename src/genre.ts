@@ -129,6 +129,12 @@ const KEYWORD_RULES: ReadonlyArray<[RegExp, AppGenre]> = [
   // Antes de la regla de `pop`, que se comería "música clásica" y "ópera".
   // `[òo]` cubre "Òpera" y "ópera"; la fuente escribe las dos formas.
   [/cl[àa]ssic|choral|coral|oratori|liturgi|[òo]pera|sinfon|cuartet|quintet/i, 'classical'],
+  // Géneros musicales masivos de Ticketmaster que faltaban y quedaban con
+  // genre=null (invisibles al filtrar por género). Medido: genre=NULL en el
+  // 55 % del feed `any` (ver BACKLOG.md Ingesta-05 / P1).
+  [/hip.?hop|rap/i, 'pop'],
+  [/reggae/i, 'pop'],
+  [/disco/i, 'pop'],
   [/pop|country|folk|latin|reggaeton|urbano|tropical|flamenco|world|salsa|merengue|bachata|cumbia/i, 'pop'],
 ];
 

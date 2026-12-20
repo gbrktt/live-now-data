@@ -6,7 +6,12 @@
  * solo conocen este modelo: añadir una fuente nueva = nuevo adapter + normalizer.
  */
 
-export type SourceCode = 'ticketmaster' | 'bcn_open' | 'madrid_open' | 'demo';
+export type SourceCode =
+  | 'ticketmaster'
+  | 'bcn_open'
+  | 'madrid_open'
+  | 'bandsintown'
+  | 'demo';
 
 /** Géneros canónicos actuales de la app (ver src/constants/filters.ts). */
 /**
@@ -61,6 +66,12 @@ export interface CanonicalEvent {
   metadata: Record<string, unknown> | null;
   venue: CanonicalVenue;
   occurrences: CanonicalOccurrence[];
+  /**
+   * Puntuación de fiabilidad de la fuente (0-100). Se usa en el desempate
+   * del dedupe C2: si todo lo demás es igual, gana el evento de la fuente
+   * más fiable. Se persiste en `metadata.source_reliability`.
+   */
+  sourceReliability?: number | null;
 }
 
 /** Partición de barrido: un scope = ciudad x ventana de fechas (+ params fuente). */
@@ -133,6 +144,8 @@ export interface DedupeCandidateRow {
   dedupeKey: string;
   venueNameKey: string;
   isActive: boolean;
+  /** Puntuación de fiabilidad de la fuente (0-100). */
+  sourceReliabilityScore?: number | null;
 }
 
 export interface DedupeReconcileResult {
