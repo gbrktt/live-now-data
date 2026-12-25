@@ -9,6 +9,8 @@
     "test": "node --test test/*.test.ts",
     "run": "node src/run-local.ts",
     "dry-run": "node src/run-local.ts --dry-run",
+    "backfill:artists": "node scripts/backfill-artists.ts",
+    "backfill:artists:check": "node scripts/backfill-artists.ts --check",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },

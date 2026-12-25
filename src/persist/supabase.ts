@@ -13,6 +13,11 @@ import {
   planDedupe,
   type DedupeCandidate,
 } from '../ingest/dedupe.ts';
+import {
+  extractArtists,
+  extractArtistName,
+  MAX_NAME_LENGTH,
+} from '../ingest/artistExtraction.ts';
 import type {
   CanonicalEvent,
   CanonicalVenue,
@@ -80,6 +85,8 @@ export class SupabaseWriter implements IngestWriter {
   private venueBatch: Array<Record<string, unknown>> = [];
   private eventBatch: Array<Record<string, unknown>> = [];
   private instanceBatch: Array<Record<string, unknown>> = [];
+  private artistBatch: Array<Record<string, unknown>> = [];
+  private eventArtistBatch: Array<Record<string, unknown>> = [];
   /** Subpeticiones consumidas en la invocación actual. */
   private requestCount = 0;
   private static readonly MAX_REQUESTS = 40;
@@ -123,6 +130,30 @@ export class SupabaseWriter implements IngestWriter {
     }
   }
 
+  /** Vuelca artistas en lote. */
+  private async flushArtists(): Promise<void> {
+    if (this.artistBatch.length === 0) return;
+    const rows = dedupeById(this.artistBatch);
+    this.artistBatch = [];
+    this.requestCount += 1;
+    const { error } = await this.client
+      .from('artists')
+      .upsert(rows, { onConflict: 'normalized_name' });
+    if (error) throw error;
+  }
+
+  /** Vuelca vínculos evento → artista en lote. */
+  private async flushEventArtists(): Promise<void> {
+    if (this.eventArtistBatch.length === 0) return;
+    const rows = dedupeById(this.eventArtistBatch);
+    this.eventArtistBatch = [];
+    this.requestCount += 1;
+    const { error } = await this.client
+      .from('event_artists')
+      .upsert(rows, { onConflict: 'event_id,artist_id' });
+    if (error) throw error;
+  }
+
   /**
    * Vuelca TODO lo pendiente. Lo llama el orquestador al cerrar la corrida:
    * sin esto, los últimos eventos de un lote grande se quedarían sin escribir.
@@ -131,6 +162,8 @@ export class SupabaseWriter implements IngestWriter {
     if (this.dryRun) return;
     await this.flushVenues();
     await this.flushRows();
+    await this.flushArtists();
+    await this.flushEventArtists();
   }
 
   async upsertVenue(venue: CanonicalVenue): Promise<string | null> {
@@ -168,6 +201,84 @@ export class SupabaseWriter implements IngestWriter {
 
     this.venueIdCache.set(cacheKey, id);
     return id;
+  }
+  async upsertArtists(event: CanonicalEvent): Promise<string[]> {
+    const cands = extractArtists(event.title);
+    const ids: string[] = [];
+
+    for (const cand of cands) {
+      // Normalización igual que en `shared/events.ts` + app cliente
+      const normalized = cand.name
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/^(the|el|la|los|las)\s+/, '');
+
+      if (normalized.length < 2) continue;
+
+      const artistId = await deterministicUuid(['artist', normalized]);
+
+      if (!this.dryRun) {
+        this.artistBatch.push({
+          id: artistId,
+          name: cand.name.slice(0, MAX_NAME_LENGTH),
+          normalized_name: normalized,
+          image_url: null,
+          bio: null,
+          genres: null,
+          created_at: this.now.toISOString(),
+          updated_at: this.now.toISOString(),
+        });
+        if (
+          this.artistBatch.length >= SupabaseWriter.ROW_BATCH_SIZE ||
+          this.requestCount >= SupabaseWriter.MAX_REQUESTS
+        ) {
+          await this.flushArtists();
+        }
+      }
+
+      ids.push(artistId);
+    }
+
+    return ids;
+  }
+
+  /**
+   * Nombre del artista principal (headliner), para compatibilidad hacia atrás.
+   */
+  async upsertArtist(event: CanonicalEvent): Promise<string | null> {
+    const ids = await this.upsertArtists(event);
+    return ids[0] ?? null;
+  }
+
+  /**
+   * Registra el vínculo evento → artista (N:M).
+   * `role` por defecto 'headliner'; `order` por posición.
+   */
+  async upsertEventArtist(
+    eventId: string,
+    artistId: string,
+    role: 'headliner' | 'support' | 'guest' = 'headliner',
+    order: number = 0,
+  ): Promise<void> {
+    if (!this.dryRun) {
+      this.eventArtistBatch.push({
+        event_id: eventId,
+        artist_id: artistId,
+        role,
+        order,
+        created_at: this.now.toISOString(),
+      });
+      if (
+        this.eventArtistBatch.length >= SupabaseWriter.ROW_BATCH_SIZE ||
+        this.requestCount >= SupabaseWriter.MAX_REQUESTS
+      ) {
+        await this.flushEventArtists();
+      }
+    }
   }
 
   /**
@@ -341,6 +452,17 @@ export class SupabaseWriter implements IngestWriter {
       // Ya encoladas arriba, junto a su evento.
     }
     instancesUpserted += event.occurrences.length;
+
+    // ─── Artista extraído del título (N:M evento → artista) ─────────────────
+    const artistIds = await this.upsertArtists(event);
+    for (let i = 0; i < artistIds.length; i += 1) {
+      await this.upsertEventArtist(
+        eventId,
+        artistIds[i],
+        i === 0 ? 'headliner' : 'support',
+        i,
+      );
+    }
 
     return { eventId, eventsUpserted, instancesUpserted };
   }
