@@ -27,14 +27,15 @@ jobs:
     name: Datos · tsc + node --test
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Layout en el runner (mismo que en local):
+    # Layout en el runner:
     #
     #   <workspace>/live-now-data/   ← este repo
-    #   <workspace>/shared/          ← repo hermano (tipos compartidos)
-    #   <workspace>/live-now-api/    ← repo hermano (migraciones para el test de contrato)
+    #   <workspace>/shared/          ← repo hermano (tipos compartidos, PÚBLICO)
     #
-    # `test/data-model-contract.test.ts` lee ambos por rutas relativas (`../shared`,
-    # `../live-now-api/supabase/migrations`), así que el runner los ha de montar.
+    # `test/data-model-contract.test.ts` lee `../shared/events.ts` (checkout) y
+    # `./supabase/migrations/*.sql` (snapshot local de las migraciones de API;
+    # ver supabase/migrations/README.md). Tier 1 hermético: SIN secretos, sin
+    # checkout de live-now-api (privado).
     steps:
       - name: Checkout live-now-data
         uses: actions/checkout@v7
@@ -47,16 +48,6 @@ jobs:
           # `shared` es PÚBLICO → basta el token por defecto (github.token).
           repository: ${{ github.repository_owner }}/shared
           path: shared
-
-      - name: Checkout live-now-api (migraciones del test de contrato)
-        uses: actions/checkout@v7
-        with:
-          # `live-now-api` es PRIVADO → `github.token` no lo lee (HTTP 404); se
-          # necesita el Secret cross-repo `CROSS_REPO_TOKEN` (PAT de solo lectura),
-          # el mismo patrón que usa live-now-music en sus checks vivos.
-          repository: ${{ github.repository_owner }}/live-now-api
-          token: ${{ secrets.CROSS_REPO_TOKEN }}
-          path: live-now-api
 
       - uses: actions/setup-node@v7
         with:
