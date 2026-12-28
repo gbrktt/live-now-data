@@ -145,6 +145,16 @@ export class SupabaseWriter implements IngestWriter {
   /** Vuelca vínculos evento → artista en lote. */
   private async flushEventArtists(): Promise<void> {
     if (this.eventArtistBatch.length === 0) return;
+    // FIX (2026-12-28, FK 23503 en CI): el batch de event_artists (100 links)
+    // puede llenarse ANTES que el de events (100 events) — cada evento aporta
+    // 1..N links vía extractArtists, así que 100 links bastan con <100 eventos.
+    // Si este upsert corra antes de que existan los event_id/artist_id,
+    // Postgres rechaza la fila con 23503 (fk event_artists_event_id_fkey).
+    // Por el mismo motivo con que flushRows vuelca venues primero, se vuelcan
+    // antes las filas padre (venues/events/instances) y los artists.
+    await this.flushRows();
+    await this.flushArtists();
+
     const rows = dedupeById(this.eventArtistBatch);
     this.eventArtistBatch = [];
     this.requestCount += 1;

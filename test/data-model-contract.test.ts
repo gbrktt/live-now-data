@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const SHARED_PATH = '../shared/events.ts';
-const MIGRATIONS_PATH = '../live-now-api/supabase/migrations';
+// Snapshot local de las migraciones del repo `live-now-api` (privado). Ver
+// supabase/migrations/README.md sobre cómo mantenerlo en sincronía: el Tier 1
+// debe ser hermético (sin secretos), así que NO se clona live-now-api en CI.
+const MIGRATIONS_PATH = './supabase/migrations';
 
 describe('Contrato: modelo de datos de artistas', () => {
   it('shared/events.ts define la interfaz Artist con campos requeridos', () => {

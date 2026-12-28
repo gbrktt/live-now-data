@@ -19,7 +19,8 @@
 - Ediciones quirúrgicas (bloques SEARCH/REPLACE o `insert_line`) para cambios <20% del fichero;
   escritura completa solo para ficheros nuevos.
 - No formatees a mano; no conectes a Supabase en vivo para leer el esquema (usa `src/types.ts`
-  y las migraciones de `../live-now-api/supabase/migrations/`).
+  y las migraciones de `supabase/migrations/` — snapshot local de las del API,
+  mantener en sincronía, ver `supabase/migrations/README.md`).
 
 ## Comandos
 | Comando | Propósito |
