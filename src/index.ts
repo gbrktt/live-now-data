@@ -8,8 +8,10 @@
 import { createClient } from '@supabase/supabase-js';
 import { Hono } from 'hono';
 import { BcnOpenAdapter } from './adapters/bcn-open.ts';
+import { InverfestAdapter } from './adapters/inverfest.ts';
 import { MadridOpenAdapter } from './adapters/madrid-open.ts';
 import { TicketmasterAdapter } from './adapters/ticketmaster.ts';
+import { BandsintownAdapter } from './adapters/bandsintown.ts';
 import {
   fromToForTier,
   parseConfig,
@@ -19,8 +21,10 @@ import {
   type Tier,
 } from './config.ts';
 import { BcnOpenNormalizer } from './normalize/bcn-open.ts';
+import { InverfestNormalizer } from './normalize/inverfest.ts';
 import { MadridOpenNormalizer } from './normalize/madrid-open.ts';
 import { TicketmasterNormalizer } from './normalize/ticketmaster.ts';
+import { BandsintownNormalizer } from './normalize/bandsintown.ts';
 import { runIngest } from './orchestrator.ts';
 import { runReminderPass } from './notifications/sender.ts';
 import { SupabaseWriter } from './persist/supabase.ts';
@@ -47,10 +51,16 @@ export interface Env {
   COUNTRY_CODE?: string;
   /** Fuerza el modo de barrido (`city`/`country`/`hybrid`) en todos los tiers. */
   SCOPE_MODE?: string;
+  /** app_id de Bandsintown (público; sin ella la fuente corre en modo vacío). */
+  BANDSINTOWN_API_KEY?: string;
   /** URL override del CSV de Madrid (por defecto, la de datos.madrid.es). */
   MADRID_OPEN_URL?: string;
   /** `false` apaga la agenda de Madrid sin desplegar. */
   MADRID_OPEN_ENABLED?: string;
+  /** URL de datos de Inverfest (JSON o CSV). Sin ella → modo vacío. */
+  INVERFEST_DATA_URL?: string;
+  /** Ciudad a filtrar en los datos de Inverfest. */
+  INVERFEST_CITY?: string;
   /** `false` apaga el emisor de recordatorios push sin desplegar. */
   PUSH_ENABLED?: string;
   /** Anticipación del recordatorio push en horas (default 6). */
@@ -85,11 +95,15 @@ function describeError(error: unknown): string {
 const SOURCE = 'ticketmaster' as const;
 const SOURCE_BCN = 'bcn_open' as const;
 const SOURCE_MADRID = 'madrid_open' as const;
+const SOURCE_INVERFEST = 'inverfest' as const;
+const SOURCE_BANDSINTOWN = 'bandsintown' as const;
 
 const SOURCE_NAMES: Record<string, string> = {
   ticketmaster: 'Ticketmaster Discovery API',
   bcn_open: 'Agenda Cultural de Barcelona (datos abiertos)',
   madrid_open: 'Agenda cultural de Madrid (datos abiertos)',
+  inverfest: 'Inverfest (Madrid)',
+  bandsintown: 'Bandsintown Public API v3',
 };
 
 function createSupabase(env: Env) {
@@ -133,6 +147,15 @@ async function runOnce(
   } else if (source === SOURCE_MADRID) {
     adapter = new MadridOpenAdapter({ url: config.madridOpenUrl });
     normalizer = new MadridOpenNormalizer();
+  } else if (source === SOURCE_INVERFEST) {
+    adapter = new InverfestAdapter({
+      dataUrl: config.inverfestDataUrl,
+      cityFilter: config.inverfestCity,
+    });
+    normalizer = new InverfestNormalizer();
+  } else if (source === SOURCE_BANDSINTOWN) {
+    adapter = new BandsintownAdapter({ apiKey: config.bandsintownAppId });
+    normalizer = new BandsintownNormalizer();
   } else {
     adapter = new TicketmasterAdapter({ apiKey: config.ticketmasterApiKey });
     normalizer = new TicketmasterNormalizer();
@@ -266,7 +289,12 @@ app.post('/run', async (c) => {
       : 'T1';
   const sourceRaw = body.source ?? query['source'];
   const source: SourceCode =
-    sourceRaw === SOURCE_BCN || sourceRaw === SOURCE_MADRID ? sourceRaw : SOURCE;
+    sourceRaw === SOURCE_BCN ||
+    sourceRaw === SOURCE_MADRID ||
+    sourceRaw === SOURCE_INVERFEST ||
+    sourceRaw === SOURCE_BANDSINTOWN
+      ? sourceRaw
+      : SOURCE;
   const dryRunRaw = body.dryRun ?? query['dryRun'];
   const dryRun = dryRunRaw === true || dryRunRaw === 'true' || dryRunRaw === '1';
   const startedAt = new Date();
@@ -345,13 +373,17 @@ async function runSourceScheduled(
 function sourcesForTier(
   tier: Tier,
   bcnEnabled: boolean,
-  madridEnabled: boolean
+  madridEnabled: boolean,
+  inverfestEnabled: boolean
 ): SourceCode[] {
   if (tier === 'T1') return [SOURCE];
   const municipal: SourceCode[] = [];
   if (bcnEnabled) municipal.push(SOURCE_BCN);
   if (madridEnabled) municipal.push(SOURCE_MADRID);
-  return municipal.length === 0 ? [SOURCE] : [SOURCE, ...municipal];
+  if (inverfestEnabled) municipal.push(SOURCE_INVERFEST);
+  const bandsintown: SourceCode[] = [SOURCE_BANDSINTOWN];
+  const allMunicipal = municipal.concat(bandsintown);
+  return allMunicipal.length === 0 ? [SOURCE] : [SOURCE, ...allMunicipal];
 }
 
 async function executeScheduled(env: Env, cron: string): Promise<void> {
@@ -368,7 +400,8 @@ async function executeScheduled(env: Env, cron: string): Promise<void> {
   const sources = sourcesForTier(
     tier,
     config.bcnOpenEnabled !== false,
-    config.madridOpenEnabled !== false
+    config.madridOpenEnabled !== false,
+    !!config.inverfestDataUrl
   );
   for (const source of sources) {
     await runSourceScheduled(env, tier, source);

@@ -21,11 +21,15 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { BcnOpenAdapter } from './adapters/bcn-open.ts';
+import { InverfestAdapter } from './adapters/inverfest.ts';
 import { MadridOpenAdapter } from './adapters/madrid-open.ts';
 import { TicketmasterAdapter } from './adapters/ticketmaster.ts';
+import { BandsintownAdapter } from './adapters/bandsintown.ts';
 import { fromToForTier, parseConfig, scopeModeForTier, TIERS, type Tier } from './config.ts';
 import { TicketmasterNormalizer } from './normalize/ticketmaster.ts';
+import { BandsintownNormalizer } from './normalize/bandsintown.ts';
 import { BcnOpenNormalizer } from './normalize/bcn-open.ts';
+import { InverfestNormalizer } from './normalize/inverfest.ts';
 import { MadridOpenNormalizer } from './normalize/madrid-open.ts';
 import { runIngest } from './orchestrator.ts';
 import { SupabaseWriter } from './persist/supabase.ts';
@@ -65,6 +69,8 @@ function parseSource(value: string | undefined): SourceCode {
   const v = (value ?? '').trim().toLowerCase();
   if (v === 'bcn_open' || v === 'bcn' || v === 'bcnopen') return 'bcn_open';
   if (v === 'madrid_open' || v === 'madrid' || v === 'madridopen') return 'madrid_open';
+  if (v === 'bandsintown' || v === 'bi' || v === 'bintown') return 'bandsintown';
+  if (v === 'inverfest' || v === 'inv') return 'inverfest';
   return 'ticketmaster';
 }
 
@@ -144,6 +150,15 @@ async function main(): Promise<void> {
   } else if (flags.source === 'madrid_open') {
     adapter = new MadridOpenAdapter({ url: config.madridOpenUrl });
     normalizer = new MadridOpenNormalizer();
+  } else if (flags.source === 'inverfest') {
+    adapter = new InverfestAdapter({
+      dataUrl: config.inverfestDataUrl,
+      cityFilter: config.inverfestCity,
+    });
+    normalizer = new InverfestNormalizer();
+  } else if (flags.source === 'bandsintown') {
+    adapter = new BandsintownAdapter({ apiKey: config.bandsintownAppId });
+    normalizer = new BandsintownNormalizer();
   } else {
     adapter = new TicketmasterAdapter({ apiKey: config.ticketmasterApiKey });
     normalizer = new TicketmasterNormalizer();

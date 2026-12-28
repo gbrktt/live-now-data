@@ -118,7 +118,29 @@ const EXACT: Record<string, AppGenre> = {
   'electronic rock': 'electronic',
   'big room': 'electronic',
   'deep house': 'electronic',
-  'tech house': 'electronic',
+  stage: 'pop',
+  'stage & screen': 'pop',
+  'musical theatre': 'pop',
+  'musical theater': 'pop',
+  holiday: 'pop',
+  'new age': 'pop',
+  ambient: 'electronic',
+  industrial: 'rock',
+  gothic: 'rock',
+  hardcore: 'rock',
+  grime: 'pop',
+  'uk garage': 'electronic',
+  'trip hop': 'electronic',
+  'lo-fi': 'pop',
+  lofi: 'pop',
+  'bedroom pop': 'indie',
+  hyperpop: 'pop',
+  dancehall: 'pop',
+  ska: 'pop',
+  christian: 'pop',
+  gospel: 'pop',
+  'children\'s music': 'pop',
+  kids: 'pop',
 };
 
 const KEYWORD_RULES: ReadonlyArray<[RegExp, AppGenre]> = [
@@ -129,7 +151,12 @@ const KEYWORD_RULES: ReadonlyArray<[RegExp, AppGenre]> = [
   // Antes de la regla de `pop`, que se comería "música clásica" y "ópera".
   // `[òo]` cubre "Òpera" y "ópera"; la fuente escribe las dos formas.
   [/cl[àa]ssic|choral|coral|oratori|liturgi|[òo]pera|sinfon|cuartet|quintet/i, 'classical'],
-  [/pop|country|folk|latin|reggaeton|urbano|tropical|flamenco|world|salsa|merengue|bachata|cumbia/i, 'pop'],
+  // Géneros musicales masivos de Ticketmaster que faltaban y quedaban con
+  // genre=null (invisibles al filtrar por género). Medido: genre=NULL en el
+  // 55 % del feed `any` (ver BACKLOG.md Ingesta-05 / P1).
+  [/hip.?hop|rap/i, 'pop'],
+  [/reggae/i, 'pop'],
+  [/disco/i, 'pop'],
 ];
 
 function normalizeName(name: string): string {
@@ -170,10 +197,15 @@ export function mapGenre(
   const genreKey = genreName ? normalizeName(genreName) : '';
   const subGenreKey = subGenreName ? normalizeName(subGenreName) : '';
 
-  // 1) Subgénero específico  2) género declarado (gana al subgénero amplio).
-  for (const key of [subGenreKey, genreKey]) {
-    if (!key || BROAD_SUBGENRES.has(key)) continue;
-    const exact = EXACT[key];
+  // 1) Subgénero específico (salta los demasiado amplios como 'pop' solo si
+  //    hay un género declarado al que caer).
+  // 2) género declarado (gana al subgénero amplio; no se salta aunque sea 'pop')
+  if (subGenreKey && (!BROAD_SUBGENRES.has(subGenreKey) || !genreKey)) {
+    const exact = EXACT[subGenreKey];
+    if (exact) return exact;
+  }
+  if (genreKey) {
+    const exact = EXACT[genreKey];
     if (exact) return exact;
   }
 

@@ -26,3 +26,7 @@ LOOKAHEAD_DAYS=63
 
 # Cuota diaria de llamadas a la API (límite Ticketmaster: 5000/día)
 DAILY_QUOTA=4000
+
+# Bandsintown app_id (público; portal: https://www.bandsintown.com/developers/keys).
+# No es secreto; sin él la fuente corre en modo vacío (no rompe la corrida).
+BANDSINTOWN_API_KEY=

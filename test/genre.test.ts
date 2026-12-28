@@ -44,6 +44,18 @@ describe('mapGenre', () => {
     assert.equal(mapGenre('Latin', 'Salsa'), 'pop');
   });
 
+  it('mapea géneros musicales masivos de Ticketmaster que faltaban (hip hop, rap, reggae, disco)', () => {
+    // Estos géneros quedaban con genre=null y por tanto invisibles al filtrar.
+    assert.equal(mapGenre('Hip Hop', null), 'pop');
+    assert.equal(mapGenre('Rap', undefined), 'pop');
+    assert.equal(mapGenre('Hip-Hop', 'Conscious Hip Hop'), 'pop');
+    assert.equal(mapGenre('Hiphop', null), 'pop');
+    assert.equal(mapGenre('Reggae', null), 'pop');
+    assert.equal(mapGenre('Reggae', 'Roots Reggae'), 'pop');
+    assert.equal(mapGenre('Disco', null), 'pop');
+    assert.equal(mapGenre('Disco', 'Nu-Disco'), 'pop');
+  });
+
   // El sesgo histórico (78 % `pop`) venía de que `subGenre` ganaba siempre:
   // `Rock / Pop` (10 de 43 eventos) se etiquetaba pop. Ahora manda el género.
   it('el subgénero amplio "pop" cede ante el género declarado', () => {
@@ -76,14 +88,11 @@ describe('mapGenre', () => {
     assert.equal(mapGenre('undefined', 'Òpera de Verdi'), 'classical');
   });
 
-  it('devuelve null para géneros desconocidos', () => {
+  it('devuelve null para géneros desconocidos (entrada vacía también)', () => {
     assert.equal(mapGenre('Comedy', null), null);
     assert.equal(mapGenre(null, null), null);
     assert.equal(mapGenre(undefined, 'Sports'), null);
     assert.equal(mapGenre('Miscellaneous', 'Other'), null);
-  });
-
-  it('no rompe con nombres vacíos', () => {
     assert.equal(mapGenre('', ''), null);
     assert.equal(mapGenre(' ', '  '), null);
   });

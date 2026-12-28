@@ -128,7 +128,9 @@ describe('TicketmasterNormalizer', () => {
     delete raw.dates.start.localDate;
     delete raw.dates.start.localTime;
     assert.equal(normalize(raw), null);
-it('sintetiza fecha a partir de localDate/localTime + timezone', () => {
+  });
+
+  it('sintetiza fecha a partir de localDate/localTime + timezone', () => {
     const raw = baseEvent();
     delete raw.dates.start.dateTime;
     delete raw.dates.end;
@@ -164,7 +166,7 @@ it('sintetiza fecha a partir de localDate/localTime + timezone', () => {
     assert.equal(end - start, 3 * 3_600_000);
   });
 
-  it('usa genre=null para desconocidos', () => {
+  it('usa genre=null para géneros desconocidos', () => {
     const raw = baseEvent();
     raw.classifications[1] = {
       primary: true,
@@ -207,4 +209,3 @@ describe('ticketmasterNormalizerUtil', () => {
     assert.equal(ticketmasterNormalizerUtil.parseOffsetMinutes('GMT'), 0);
   });
 });
-  });

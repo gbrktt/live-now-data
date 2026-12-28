@@ -139,6 +139,23 @@ export async function runIngest(
         const canonical = await normalizer.toCanonical(raw);
         if (!canonical) {
           stats.skippedInvalid += 1;
+          // Diagnóstico de por qué la fuente descarta un evento (primeros 10
+          // por corrida para no saturar los logs). Campos clave: id, venue,
+          // coords, fecha.
+          if (stats.skippedInvalid <= 10) {
+            const rec = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+            const embedded = typeof rec._embedded === 'object' && rec._embedded !== null ? (rec._embedded as Record<string, unknown>) : {};
+            const venues = Array.isArray(embedded?.venues) ? embedded.venues : [];
+            const hasCoords = venues.length > 0
+              ? typeof (venues[0] as Record<string, unknown>).location === 'object'
+              : false;
+            const dates = typeof rec.dates === 'object' && rec.dates !== null ? (rec.dates as Record<string, unknown>) : {};
+            const start = typeof dates?.start === 'object' && dates?.start !== null ? (dates.start as Record<string, unknown>) : {};
+            console.log(
+              `[ingest] skippedInvalid #${stats.skippedInvalid} source=${source} id=${rec.id ?? '?'} ` +
+              `hasName=${!!rec.name} hasVenue=${venues.length > 0} hasCoords=${hasCoords} hasStartDateTime=${!!start.dateTime} hasLocalDate=${!!start.localDate}`
+            );
+          }
           continue;
         }
 
@@ -169,6 +186,7 @@ export async function runIngest(
             }),
             venueNameKey: normalizeText(canonical.venue.name),
             isActive: canonical.isActive,
+            sourceReliabilityScore: canonical.sourceReliability ?? null,
           });
         }
       }
