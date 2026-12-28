@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
-    "hono": "^4.13.9"
+    "hono": "^5.0.5"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
