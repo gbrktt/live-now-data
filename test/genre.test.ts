@@ -88,14 +88,11 @@ describe('mapGenre', () => {
     assert.equal(mapGenre('undefined', 'Òpera de Verdi'), 'classical');
   });
 
-  it('devuelve null para géneros desconocidos', () => {
+  it('devuelve null para géneros desconocidos (entrada vacía también)', () => {
     assert.equal(mapGenre('Comedy', null), null);
     assert.equal(mapGenre(null, null), null);
     assert.equal(mapGenre(undefined, 'Sports'), null);
     assert.equal(mapGenre('Miscellaneous', 'Other'), null);
-  });
-
-  it('no rompe con nombres vacíos', () => {
     assert.equal(mapGenre('', ''), null);
     assert.equal(mapGenre(' ', '  '), null);
   });

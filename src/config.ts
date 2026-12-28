@@ -60,6 +60,10 @@ export interface DataConfig {
   madridOpenUrl?: string;
   /** Deja la fuente municipal de Madrid apagada sin tocar el código. */
   madridOpenEnabled?: boolean;
+  /** URL de datos de Inverfest (JSON o CSV). Sin ella → modo vacío. */
+  inverfestDataUrl?: string;
+  /** Ciudad a filtrar en los datos de Inverfest (default: Madrid). */
+  inverfestCity?: string;
   /**
    * app_id de Bandsintown (público, del portal de desarrolladores).
    * Opcional: sin ella la fuente devuelve lotes vacíos y no rompe la corrida.
@@ -114,6 +118,8 @@ export function parseConfig(
     madridOpenUrl: env['MADRID_OPEN_URL'],
     madridOpenEnabled: env['MADRID_OPEN_ENABLED'] !== 'false',
     bandsintownAppId: env['BANDSINTOWN_API_KEY']?.trim() || undefined,
+    inverfestDataUrl: env['INVERFEST_DATA_URL'],
+    inverfestCity: env['INVERFEST_CITY'] ?? 'Madrid',
     pushEnabled: env['PUSH_ENABLED'] !== 'false',
     pushWithinHours: Number.isFinite(Number(env['PUSH_WITHIN_HOURS']))
       ? Number(env['PUSH_WITHIN_HOURS'])

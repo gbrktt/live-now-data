@@ -17,17 +17,11 @@
     "CITIES": "madrid|40.4168,-3.7038|50;barcelona|41.3874,2.1686|50;valencia|39.4699,-0.3763|40;sevilla|37.3891,-5.9845|40;bilbao|43.2630,-2.9350|35",
     "LOOKAHEAD_DAYS": "63",
     "DAILY_QUOTA": "4000",
-    // C1 · segunda fuente: agenda cultural municipal de Barcelona.
-    // Apagable sin desplegar con BCN_OPEN_ENABLED=false.
     "BCN_OPEN_ENABLED": "true",
-    // C2 · tercera fuente: agenda cultural municipal de Madrid (datos.madrid.es,
-    // mismo patrón que BCN: un scope por ventana en T2/T3, sin T1).
-    // Apagable sin desplegar con MADRID_OPEN_ENABLED=false.
     "MADRID_OPEN_ENABLED": "true",
-    // Emisor de recordatorios push (Expo Push Service, gratis). Avisa de los
-    // eventos favoritos que empiezan dentro de PUSH_WITHIN_HOURS. Apagable con
-    // PUSH_ENABLED=false.
     "PUSH_ENABLED": "true",
-    "PUSH_WITHIN_HOURS": "6"
+    "PUSH_WITHIN_HOURS": "6",
+    "INVERFEST_DATA_URL": "",
+    "INVERFEST_CITY": "Madrid"
   }
 }

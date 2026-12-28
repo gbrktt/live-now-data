@@ -11,7 +11,8 @@ export type SourceCode =
   | 'bcn_open'
   | 'madrid_open'
   | 'bandsintown'
-  | 'demo';
+  | 'demo'
+  | 'inverfest';
 
 /** Géneros canónicos actuales de la app (ver src/constants/filters.ts). */
 /**

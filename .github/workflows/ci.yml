@@ -43,3 +43,24 @@ jobs:
 
       - name: Tests (node --test)
         run: npm test
+
+      - name: Validar migraciones SQL (sintaxis básica)
+        run: |
+          if [ -d supabase/migrations ]; then
+            for f in supabase/migrations/*.sql; do
+              echo "Validando: $(basename "$f")"
+              # Verificar que el archivo no esté vacío y tenga al menos una sentencia SQL
+              if [ ! -s "$f" ]; then
+                echo "❌ $f está vacío"
+                exit 1
+              fi
+              # Verificar palabras clave SQL básicas
+              if ! grep -qiE '(create|alter|drop|insert|update|delete|grant|revoke)' "$f"; then
+                echo "❌ $f no contiene sentencias SQL reconocibles"
+                exit 1
+              fi
+            done
+            echo "✅ Todas las migraciones SQL tienen sintaxis básica válida"
+          else
+            echo "⚠️  No hay directorio supabase/migrations"
+          fi

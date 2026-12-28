@@ -166,7 +166,7 @@ describe('TicketmasterNormalizer', () => {
     assert.equal(end - start, 3 * 3_600_000);
   });
 
-  it('usa genre=null para desconocidos', () => {
+  it('usa genre=null para géneros desconocidos', () => {
     const raw = baseEvent();
     raw.classifications[1] = {
       primary: true,

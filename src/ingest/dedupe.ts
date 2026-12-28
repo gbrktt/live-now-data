@@ -45,6 +45,7 @@ export const SOURCE_RELIABILITY: Record<SourceCode, number> = {
   bandsintown: 85,
   bcn_open: 70,
   madrid_open: 75,
+  inverfest: 80,
   demo: 50,
 };
 
